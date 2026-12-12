@@ -13,7 +13,10 @@
  ],
  "langs": [
   "ja",
-  "en"
+  "en",
+  "zh",
+  "ko",
+  "es"
  ],
  "search": {
   "placeholder": "自治体名・条例名で検索",
@@ -27,5 +30,14 @@
    "例規集を公開していない自治体や、取得できなかった自治体は含みません。"
   ]
  },
- "contact": "arai-sarai-data@proton.me"
+ "contact": "arai-sarai-data@proton.me",
+ "title_zh": "地方条例复制谱系图",
+ "tagline_zh": "一个地方的条例文字，几乎原封不动地扩散到其他地方。测量全国条例文本的相似度，绘制扩散顺序谱系。",
+ "short_zh": "地方条例复制谱系图",
+ "title_ko": "조례 복사 계보도",
+ "tagline_ko": "한 지역의 조례 문장이 다른 지역으로 거의 그대로 퍼져 나간다. 전국 조례의 유사도를 측정해 확산 계보를 그렸습니다.",
+ "short_ko": "조례 복사 계보도",
+ "title_es": "Árbol genealógico de las ordenanzas locales",
+ "tagline_es": "El texto de una ordenanza se copia casi literalmente de pueblo en pueblo. Medimos la similitud para trazar cómo se propagan las normas locales.",
+ "short_es": "Árbol genealógico de las ordenanzas locales"
 }
