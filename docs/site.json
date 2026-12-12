@@ -1,0 +1,31 @@
+{
+ "repo": "arai-sarai-data/jorei-keifu",
+ "title": "条例のコピペ系譜図",
+ "title_en": "Family Tree of Local Ordinances",
+ "short": "条例のコピペ系譜図",
+ "short_en": "Family Tree of Local Ordinances",
+ "tagline": "ある町の条例の文章が、ほかの町にそっくり広がっていく。全国の条例の文章の似かたを測って、広がった順の系譜図にしました。",
+ "tagline_en": "Ordinance text spreads from town to town almost word for word. We measured textual similarity to trace how local laws propagate across Japan.",
+ "color": "#a61e4d",
+ "hashtags": [
+  "条例",
+  "地方自治"
+ ],
+ "langs": [
+  "ja",
+  "en"
+ ],
+ "search": {
+  "placeholder": "自治体名・条例名で検索",
+  "placeholder_en": "Search"
+ },
+ "about": {
+  "what": "各自治体の例規集に公開された条例の本文を集め、同じテーマの条例どうしの文章の似かたを測ります。制定日の早い順につなぐと、文章がどこからどこへ広がったかの推定図になります。",
+  "method": "似かた＝文章を数文字ずつに区切った断片の重なり（ジャカード係数）。似ている条例のうち、制定日がより早いものを『元』と推定します。",
+  "notes": [
+   "文章が似ていても、実際に参考にしたとは限りません（国のひな形を各自治体が使った場合など）。",
+   "例規集を公開していない自治体や、取得できなかった自治体は含みません。"
+  ]
+ },
+ "contact": "arai-sarai-data@proton.me"
+}
