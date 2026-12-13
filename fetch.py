@@ -4,6 +4,8 @@ import concurrent.futures as cf
 import datetime as dt
 import html as H
 import json
+import os
+import time
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -74,10 +76,26 @@ def _host_lock(url):
 _orig_get = oc.get
 
 
+HOST_WAIT = float(os.environ.get("JOREI_HOST_WAIT", "3"))
+_host_last, _host_pause = {}, {}
+
+
 def _get(url, *a, **k):
-    """同じホストには同時に1本だけ（例規集の共通サーバーに負荷をかけない）。"""
+    """同じホストには同時に1本だけ、最低3秒あける。429が出たらそのホストを10分休ませる。"""
+    h = urlparse(url).netloc
     with _host_lock(url):
-        return _orig_get(url, *a, **k)
+        wait = max(_host_last.get(h, 0) + HOST_WAIT, _host_pause.get(h, 0)) - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            return _orig_get(url, *a, **k)
+        except oc.DataError as e:
+            if "429" in str(e):
+                _host_pause[h] = time.time() + 600
+                oc.log("pause host 10min", h)
+            raise
+        finally:
+            _host_last[h] = time.time()
 
 
 oc.get = _get
@@ -151,12 +169,30 @@ def run():
     else:
         ms = munis()
         got, status = [], Counter()
+        # 途中経過を1自治体ずつ保存し、中断しても続きから再開できるようにする
+        prog = oc.RAW / "cache" / "jorei_progress.jsonl"
+        done = set()
+        if prog.exists():
+            for line in prog.read_text(encoding="utf-8").splitlines():
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                done.add(d["code"])
+                got += d["res"]
+                status[d["st"]] += 1
+            oc.log("resume", len(done), "munis")
+        ms = [m for m in ms if m["code"] not in done]
+        pf = open(prog, "a", encoding="utf-8")
         with cf.ThreadPoolExecutor(WORKERS) as ex:
             for i, (m, res, st) in enumerate(ex.map(crawl_muni, ms)):
                 got += res
                 status[st] += 1
+                pf.write(json.dumps({"code": m["code"], "st": st, "res": res}, ensure_ascii=False) + "\n")
+                pf.flush()
                 if i % 100 == 0:
                     oc.log("munis", i, "/", len(ms), dict(status), "ordinances", len(got))
+        pf.close()
         saved.write_text(json.dumps({"got": got, "status": dict(status)}, ensure_ascii=False), encoding="utf-8")
     oc.log("status", dict(status))
     oc.check(status["ok"] > 300 and len(got) > 500, "集めた条例が少なすぎます（例規集%d、条例%d）" % (status["ok"], len(got)))
