@@ -21,7 +21,7 @@ THEMES = {"空家対策": r"空家|空き家", "太陽光・再エネ設備の�
           "差別解消・ヘイト": r"差別|ヘイト"}
 REIKI_PATHS = ["/reiki/reiki_menu.html", "/reiki_int/reiki_menu.html", "/reiki/index.html", "/d1w_reiki/reiki.html"]
 MAX_PAGES = 45
-WORKERS = 8
+WORKERS = 4
 ERA = {"明治": 1867, "大正": 1911, "昭和": 1925, "平成": 1988, "令和": 2018}
 
 
@@ -58,6 +58,29 @@ def enact_date(t):
         return dt.date(y, int(m.group(3)), int(m.group(4))).isoformat()
     except ValueError:
         return None
+
+
+import threading
+_host_locks = {}
+_hl = threading.Lock()
+
+
+def _host_lock(url):
+    h = urlparse(url).netloc
+    with _hl:
+        return _host_locks.setdefault(h, threading.Lock())
+
+
+_orig_get = oc.get
+
+
+def _get(url, *a, **k):
+    """同じホストには同時に1本だけ（例規集の共通サーバーに負荷をかけない）。"""
+    with _host_lock(url):
+        return _orig_get(url, *a, **k)
+
+
+oc.get = _get
 
 
 def crawl_muni(m):
@@ -120,25 +143,32 @@ def shingles(t, muni):
 
 
 def run():
-    ms = munis()
-    got, status = [], Counter()
-    with cf.ThreadPoolExecutor(WORKERS) as ex:
-        for i, (m, res, st) in enumerate(ex.map(crawl_muni, ms)):
-            got += res
-            status[st] += 1
-            if i % 100 == 0:
-                oc.log("munis", i, "/", len(ms), dict(status), "ordinances", len(got))
+    saved = oc.RAW / "cache" / "jorei_got.json"
+    if saved.exists() and (dt.datetime.now().timestamp() - saved.stat().st_mtime) < 20 * 86400:
+        d = json.loads(saved.read_text(encoding="utf-8"))
+        got, status = d["got"], Counter(d["status"])
+        oc.log("reuse crawl", len(got))
+    else:
+        ms = munis()
+        got, status = [], Counter()
+        with cf.ThreadPoolExecutor(WORKERS) as ex:
+            for i, (m, res, st) in enumerate(ex.map(crawl_muni, ms)):
+                got += res
+                status[st] += 1
+                if i % 100 == 0:
+                    oc.log("munis", i, "/", len(ms), dict(status), "ordinances", len(got))
+        saved.write_text(json.dumps({"got": got, "status": dict(status)}, ensure_ascii=False), encoding="utf-8")
     oc.log("status", dict(status))
     oc.check(status["ok"] > 300 and len(got) > 500, "集めた条例が少なすぎます（例規集%d、条例%d）" % (status["ok"], len(got)))
     for g in got:
         g["sh"] = shingles(g["text"], g["muni"])
     edges, rows = [], []
     for theme in THEMES:
-        xs = sorted([g for g in got if g["theme"] == theme and g["date"] and len(g["sh"]) > 200], key=lambda g: g["date"])
+        xs = sorted([g for g in got if g["theme"] == theme and g["date"] and len(g["sh"]) > 80], key=lambda g: g["date"])
         for i, g in enumerate(xs):
             best, bs = None, 0.0
             for p in xs[:i]:
-                if p["code"] == g["code"]:
+                if p["code"] == g["code"] or p["date"] >= g["date"]:
                     continue
                 inter = len(g["sh"] & p["sh"])
                 s = inter / (len(g["sh"] | p["sh"]) or 1)
@@ -165,7 +195,7 @@ def run():
         cp = [g for g in dated if g.get("parent")]
         themes.append({"theme": theme, "n": len(xs), "first": "%s（%s）" % (dated[0]["muni"], dated[0]["date"]) if dated else "",
                        "copy": len(cp) / len(dated) if dated else None,
-                       "sim": sorted([g["sim"] for g in dated if g.get("sim")])[len(dated) // 2] if dated else None})
+                       "sim": (sorted(g.get("sim") or 0 for g in dated)[len(dated) // 2]) if dated else None})
     themes.sort(key=lambda r: -r["n"])
     meth = ("デジタル庁の自治体一覧からたどれる各自治体の例規集を%dページまで巡回し、題名がテーマに合う条例の本文を集めました。"
             "似かた＝本文（自治体名・条番号・数字を除く）を5文字ずつの断片に分けたときの重なり（ジャカード係数）。"
