@@ -162,7 +162,8 @@ def shingles(t, muni):
 
 def run():
     saved = oc.RAW / "cache" / "jorei_got.json"
-    if saved.exists() and (dt.datetime.now().timestamp() - saved.stat().st_mtime) < 20 * 86400:
+    prog = oc.RAW / "cache" / "jorei_progress.jsonl"
+    if saved.exists() and not prog.exists() and (dt.datetime.now().timestamp() - saved.stat().st_mtime) < 20 * 86400:
         d = json.loads(saved.read_text(encoding="utf-8"))
         got, status = d["got"], Counter(d["status"])
         oc.log("reuse crawl", len(got))
@@ -170,18 +171,24 @@ def run():
         ms = munis()
         got, status = [], Counter()
         # 途中経過を1自治体ずつ保存し、中断しても続きから再開できるようにする
-        prog = oc.RAW / "cache" / "jorei_progress.jsonl"
-        done = set()
+        # 同じ自治体が複数行あれば最後の行を使う。トップページに届かなかった（"home"）自治体は
+        # 回線の一時的な不調のことが多いので、再開時にもう一度試す。
+        last = {}
         if prog.exists():
             for line in prog.read_text(encoding="utf-8").splitlines():
                 try:
                     d = json.loads(line)
                 except ValueError:
                     continue
-                done.add(d["code"])
-                got += d["res"]
-                status[d["st"]] += 1
-            oc.log("resume", len(done), "munis")
+                last[d["code"]] = d
+        done = set()
+        for code, d in last.items():
+            if d["st"] == "home":
+                continue
+            done.add(code)
+            got += d["res"]
+            status[d["st"]] += 1
+        oc.log("resume", len(done), "munis")
         ms = [m for m in ms if m["code"] not in done]
         pf = open(prog, "a", encoding="utf-8")
         with cf.ThreadPoolExecutor(WORKERS) as ex:
